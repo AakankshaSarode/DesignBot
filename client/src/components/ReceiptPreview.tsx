@@ -1,7 +1,10 @@
+import { useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { Printer } from "lucide-react";
+import { Printer, Download } from "lucide-react";
+import { useReactToPrint } from "react-to-print";
+import Barcode from "react-barcode";
 
 interface ReceiptItem {
   title: string;
@@ -27,10 +30,49 @@ export function ReceiptPreview({
   date,
   onPrint,
 }: ReceiptPreviewProps) {
+  const receiptRef = useRef<HTMLDivElement>(null);
+
+  const handlePrint = useReactToPrint({
+    contentRef: receiptRef,
+    documentTitle: `Receipt-${receiptNumber}`,
+    onAfterPrint: () => {
+      onPrint?.();
+    },
+  });
+
+  const handleDownload = () => {
+    // Create a printable version
+    if (receiptRef.current) {
+      const printWindow = window.open('', '', 'width=800,height=600');
+      if (printWindow) {
+        printWindow.document.write(`
+          <html>
+            <head>
+              <title>Receipt ${receiptNumber}</title>
+              <style>
+                body { font-family: Arial, sans-serif; padding: 20px; }
+                .receipt { max-width: 400px; margin: 0 auto; }
+                table { width: 100%; border-collapse: collapse; }
+                th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+                .total { font-size: 1.5em; font-weight: bold; }
+                .center { text-align: center; }
+              </style>
+            </head>
+            <body>
+              ${receiptRef.current.innerHTML}
+            </body>
+          </html>
+        `);
+        printWindow.document.close();
+        printWindow.print();
+      }
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Card className="max-w-md mx-auto">
-        <CardContent className="p-6 space-y-4" id="receipt-content">
+        <CardContent className="p-6 space-y-4" ref={receiptRef}>
           <div className="text-center space-y-1">
             <h2 className="text-xl font-bold">BookStock Pro</h2>
             <p className="text-sm text-muted-foreground">{schoolName}</p>
@@ -83,17 +125,33 @@ export function ReceiptPreview({
             <span className="text-xl font-bold" data-testid="text-receipt-total">₹{total.toFixed(2)}</span>
           </div>
 
-          <div className="text-center text-xs text-muted-foreground pt-4">
+          <Separator />
+
+          <div className="flex justify-center py-2">
+            <Barcode 
+              value={receiptNumber} 
+              width={1.5}
+              height={50}
+              fontSize={12}
+              displayValue={true}
+            />
+          </div>
+
+          <div className="text-center text-xs text-muted-foreground pt-2">
             <p>Payment Mode: Cash</p>
             <p className="mt-2">Thank you for your purchase!</p>
           </div>
         </CardContent>
       </Card>
 
-      <div className="text-center">
-        <Button onClick={onPrint} size="lg" data-testid="button-print-receipt">
+      <div className="flex gap-3 justify-center">
+        <Button onClick={handlePrint} size="lg" data-testid="button-print-receipt">
           <Printer className="mr-2 h-4 w-4" />
           Print Receipt
+        </Button>
+        <Button onClick={handleDownload} size="lg" variant="outline" data-testid="button-download-receipt">
+          <Download className="mr-2 h-4 w-4" />
+          Download
         </Button>
       </div>
     </div>

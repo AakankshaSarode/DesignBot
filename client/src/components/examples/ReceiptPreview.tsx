@@ -2,7 +2,7 @@ import { ReceiptPreview } from "../ReceiptPreview";
 
 const mockItems = [
   { title: "Mathematics Grade 10", class: "Grade 10", quantity: 1, price: 450 },
-  { title: "English Literature", class: "Grade 9", quantity: 2, price: 380 },
+  { title: "English Literature", class: "Grade 9", quantity: 1, price: 380 },
   { title: "Science Textbook", class: "Grade 8", quantity: 1, price: 520 },
 ];
 
@@ -12,10 +12,10 @@ export default function ReceiptPreviewExample() {
       <ReceiptPreview
         schoolName="Greenfield High School"
         items={mockItems}
-        total={1730}
-        receiptNumber="RCP-2024-001"
+        total={1350}
+        receiptNumber={`RCP${Date.now()}`}
         date={new Date().toLocaleDateString()}
-        onPrint={() => console.log("Printing receipt...")}
+        onPrint={() => console.log("Receipt printed")}
       />
     </div>
   );
