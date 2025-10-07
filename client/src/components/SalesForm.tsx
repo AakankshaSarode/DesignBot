@@ -1,174 +1,284 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { ScanBarcode, Plus, Trash2, Minus } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Book } from "./InventoryTable";
+import { School, GraduationCap } from "lucide-react";
 
 interface SaleItem extends Book {
-  saleQuantity: number;
+  selected: boolean;
 }
 
 interface SalesFormProps {
   availableBooks: Book[];
-  onScanClick?: () => void;
-  onCompleteSale?: (items: SaleItem[], total: number) => void;
+  schools: Array<{ id: string; name: string }>;
+  onCompleteSale?: (items: Book[], total: number, schoolName: string) => void;
 }
 
-export function SalesForm({ availableBooks, onScanClick, onCompleteSale }: SalesFormProps) {
-  const [saleItems, setSaleItems] = useState<SaleItem[]>([]);
-  const [searchTerm, setSearchTerm] = useState("");
+export function SalesForm({ availableBooks, schools, onCompleteSale }: SalesFormProps) {
+  const [selectedSchool, setSelectedSchool] = useState("");
+  const [selectedClass, setSelectedClass] = useState("");
+  const [selectedBooks, setSelectedBooks] = useState<Set<string>>(new Set());
+  const [showConfirmation, setShowConfirmation] = useState(false);
 
-  const addItem = (book: Book) => {
-    const existingItem = saleItems.find(item => item.id === book.id);
-    if (existingItem) {
-      updateQuantity(book.id, existingItem.saleQuantity + 1);
+  // Get unique classes from available books
+  const availableClasses = useMemo(() => {
+    const classes = new Set(availableBooks.map(book => book.class));
+    return Array.from(classes).sort();
+  }, [availableBooks]);
+
+  // Filter books based on school and class
+  const filteredBooks = useMemo(() => {
+    if (!selectedSchool || !selectedClass) return [];
+    return availableBooks.filter(
+      book => book.quantity > 0 && book.class === selectedClass
+    );
+  }, [availableBooks, selectedSchool, selectedClass]);
+
+  const toggleBookSelection = (bookId: string) => {
+    const newSelected = new Set(selectedBooks);
+    if (newSelected.has(bookId)) {
+      newSelected.delete(bookId);
     } else {
-      setSaleItems([...saleItems, { ...book, saleQuantity: 1 }]);
+      newSelected.add(bookId);
     }
-    setSearchTerm("");
+    setSelectedBooks(newSelected);
   };
 
-  const updateQuantity = (id: string, quantity: number) => {
-    if (quantity <= 0) {
-      removeItem(id);
-    } else {
-      setSaleItems(saleItems.map(item => 
-        item.id === id ? { ...item, saleQuantity: Math.min(quantity, item.quantity) } : item
-      ));
-    }
+  const selectAll = () => {
+    setSelectedBooks(new Set(filteredBooks.map(book => book.id)));
   };
 
-  const removeItem = (id: string) => {
-    setSaleItems(saleItems.filter(item => item.id !== id));
+  const deselectAll = () => {
+    setSelectedBooks(new Set());
   };
 
-  const total = saleItems.reduce((sum, item) => sum + (item.price * item.saleQuantity), 0);
+  const getSelectedBooksData = () => {
+    return filteredBooks.filter(book => selectedBooks.has(book.id));
+  };
 
-  const filteredBooks = availableBooks.filter(book => 
-    book.title.toLowerCase().includes(searchTerm.toLowerCase()) && 
-    book.quantity > 0
-  );
+  const total = getSelectedBooksData().reduce((sum, book) => sum + book.price, 0);
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-2">
+  const handleConfirmSale = () => {
+    const selectedBooksData = getSelectedBooksData();
+    const schoolName = schools.find(s => s.id === selectedSchool)?.name || "";
+    onCompleteSale?.(selectedBooksData, total, schoolName);
+  };
+
+  if (showConfirmation) {
+    const selectedBooksData = getSelectedBooksData();
+    return (
       <Card>
         <CardHeader>
-          <CardTitle>Add Books</CardTitle>
+          <CardTitle>Confirm Sale</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex gap-2">
-            <Input
-              type="search"
-              placeholder="Search books..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              data-testid="input-book-search"
-            />
-            <Button onClick={onScanClick} variant="outline" size="icon" data-testid="button-scan">
-              <ScanBarcode className="h-4 w-4" />
-            </Button>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-sm">
+              <School className="h-4 w-4 text-muted-foreground" />
+              <span className="font-medium">School:</span>
+              <span>{schools.find(s => s.id === selectedSchool)?.name}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <GraduationCap className="h-4 w-4 text-muted-foreground" />
+              <span className="font-medium">Class:</span>
+              <span>{selectedClass}</span>
+            </div>
           </div>
 
-          {searchTerm && filteredBooks.length > 0 && (
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {filteredBooks.slice(0, 5).map(book => (
-                <Button
-                  key={book.id}
-                  variant="ghost"
-                  className="w-full justify-start"
-                  onClick={() => addItem(book)}
-                  data-testid={`button-add-${book.id}`}
-                >
-                  <Plus className="mr-2 h-4 w-4" />
-                  <div className="flex-1 text-left">
-                    <div className="font-medium">{book.title}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {book.class} • ₹{book.price}
-                    </div>
-                  </div>
-                </Button>
-              ))}
-            </div>
-          )}
+          <Separator />
+
+          <div className="space-y-3">
+            <h4 className="font-medium">Selected Books ({selectedBooksData.length})</h4>
+            {selectedBooksData.map(book => (
+              <div key={book.id} className="flex justify-between items-center text-sm">
+                <div>
+                  <div className="font-medium">{book.title}</div>
+                  <div className="text-xs text-muted-foreground">{book.publisher}</div>
+                </div>
+                <div className="font-medium">₹{book.price.toFixed(2)}</div>
+              </div>
+            ))}
+          </div>
+
+          <Separator />
+
+          <div className="flex justify-between items-center pt-2">
+            <span className="text-lg font-semibold">Total Amount:</span>
+            <span className="text-2xl font-bold" data-testid="text-confirmation-total">₹{total.toFixed(2)}</span>
+          </div>
+
+          <div className="flex gap-3">
+            <Button 
+              variant="outline" 
+              className="flex-1"
+              onClick={() => setShowConfirmation(false)}
+              data-testid="button-back"
+            >
+              Back
+            </Button>
+            <Button 
+              className="flex-1"
+              onClick={handleConfirmSale}
+              data-testid="button-confirm-sale"
+            >
+              Confirm & Generate Receipt
+            </Button>
+          </div>
         </CardContent>
       </Card>
+    );
+  }
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Cart</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {saleItems.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              No items added yet
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Select School</label>
+          <Select value={selectedSchool} onValueChange={(value) => {
+            setSelectedSchool(value);
+            setSelectedClass("");
+            setSelectedBooks(new Set());
+          }}>
+            <SelectTrigger data-testid="select-school">
+              <SelectValue placeholder="Choose a school" />
+            </SelectTrigger>
+            <SelectContent>
+              {schools.map((school) => (
+                <SelectItem key={school.id} value={school.id}>
+                  {school.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Select Class</label>
+          <Select 
+            value={selectedClass} 
+            onValueChange={(value) => {
+              setSelectedClass(value);
+              setSelectedBooks(new Set());
+            }}
+            disabled={!selectedSchool}
+          >
+            <SelectTrigger data-testid="select-class">
+              <SelectValue placeholder="Choose a class" />
+            </SelectTrigger>
+            <SelectContent>
+              {availableClasses.map((className) => (
+                <SelectItem key={className} value={className}>
+                  {className}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {selectedSchool && selectedClass && (
+        <Card>
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <CardTitle>Available Books - {selectedClass}</CardTitle>
+              <div className="flex gap-2">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={selectAll}
+                  disabled={filteredBooks.length === 0}
+                  data-testid="button-select-all"
+                >
+                  Select All
+                </Button>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={deselectAll}
+                  disabled={selectedBooks.size === 0}
+                  data-testid="button-deselect-all"
+                >
+                  Deselect All
+                </Button>
+              </div>
             </div>
-          ) : (
-            <>
-              <div className="space-y-3">
-                {saleItems.map(item => (
-                  <div key={item.id} className="flex items-center gap-3" data-testid={`cart-item-${item.id}`}>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {filteredBooks.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                No books available for this class
+              </div>
+            ) : (
+              <>
+                {filteredBooks.map(book => (
+                  <div 
+                    key={book.id} 
+                    className="flex items-center gap-4 p-3 rounded-md border hover-elevate"
+                    data-testid={`book-item-${book.id}`}
+                  >
+                    <Checkbox
+                      checked={selectedBooks.has(book.id)}
+                      onCheckedChange={() => toggleBookSelection(book.id)}
+                      data-testid={`checkbox-book-${book.id}`}
+                    />
                     <div className="flex-1">
-                      <div className="font-medium text-sm">{item.title}</div>
-                      <div className="text-xs text-muted-foreground">₹{item.price} each</div>
+                      <div className="font-medium">{book.title}</div>
+                      <div className="text-sm text-muted-foreground">{book.publisher}</div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={() => updateQuantity(item.id, item.saleQuantity - 1)}
-                        data-testid={`button-decrease-${item.id}`}
-                      >
-                        <Minus className="h-3 w-3" />
-                      </Button>
-                      <span className="w-8 text-center">{item.saleQuantity}</span>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={() => updateQuantity(item.id, item.saleQuantity + 1)}
-                        data-testid={`button-increase-${item.id}`}
-                      >
-                        <Plus className="h-3 w-3" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={() => removeItem(item.id)}
-                        data-testid={`button-remove-${item.id}`}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    </div>
-                    <div className="w-20 text-right font-medium">
-                      ₹{(item.price * item.saleQuantity).toFixed(2)}
+                    <div className="text-right">
+                      <div className="font-semibold">₹{book.price.toFixed(2)}</div>
+                      <Badge variant="secondary" className="text-xs">
+                        Stock: {book.quantity}
+                      </Badge>
                     </div>
                   </div>
                 ))}
-              </div>
 
-              <Separator />
+                {selectedBooks.size > 0 && (
+                  <>
+                    <Separator className="my-4" />
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <span className="text-sm text-muted-foreground">
+                          {selectedBooks.size} book{selectedBooks.size !== 1 ? 's' : ''} selected
+                        </span>
+                      </div>
+                      <div className="text-xl font-bold" data-testid="text-total">₹{total.toFixed(2)}</div>
+                    </div>
+                    <Button 
+                      className="w-full" 
+                      size="lg"
+                      onClick={() => setShowConfirmation(true)}
+                      data-testid="button-proceed-to-confirm"
+                    >
+                      Proceed to Confirmation
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-              <div className="flex justify-between items-center pt-2">
-                <span className="text-lg font-semibold">Total</span>
-                <span className="text-2xl font-bold" data-testid="text-total">₹{total.toFixed(2)}</span>
-              </div>
-
-              <Button 
-                className="w-full" 
-                size="lg"
-                onClick={() => onCompleteSale?.(saleItems, total)}
-                data-testid="button-complete-sale"
-              >
-                Complete Sale & Print Receipt
-              </Button>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      {!selectedSchool && !selectedClass && (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12 text-center space-y-2">
+            <School className="h-12 w-12 text-muted-foreground" />
+            <p className="text-muted-foreground">Select a school and class to view available books</p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

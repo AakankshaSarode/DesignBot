@@ -7,13 +7,19 @@ const mockBooks = [
   { id: "5", title: "Computer Science", class: "Grade 12", publisher: "Sumita Arora", price: 615, quantity: 28, barcode: "9788177876547" },
 ];
 
+const mockSchools = [
+  { id: "1", name: "Greenfield High School" },
+  { id: "2", name: "Riverside Academy" },
+  { id: "3", name: "Oakwood Primary" },
+];
+
 export default function SalesFormExample() {
   return (
     <div className="p-6">
       <SalesForm
         availableBooks={mockBooks}
-        onScanClick={() => console.log("Open barcode scanner")}
-        onCompleteSale={(items, total) => console.log("Sale completed:", { items, total })}
+        schools={mockSchools}
+        onCompleteSale={(items, total, schoolName) => console.log("Sale completed:", { items, total, schoolName })}
       />
     </div>
   );
